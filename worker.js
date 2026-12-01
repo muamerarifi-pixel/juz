@@ -9,6 +9,7 @@ import process from 'node:process';
 
 const ROUTES = {
   '/api/sync': () => import('./api/sync.js'),
+  '/api/menaxhuesi': () => import('./api/menaxhuesi.js'),
   '/api/font': () => import('./api/font.js'),
   '/api/qr': () => import('./api/qr.js'),
   '/api/qcf-text': () => import('./api/qcf-text.js'),

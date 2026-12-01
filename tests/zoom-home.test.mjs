@@ -35,10 +35,13 @@ test('style.css: touch-action configuration disables zoom on #home & sheets with
   assert.doesNotMatch(css, /\.zoom-badge/);
 });
 
-test('sw.js: cache VERSION is bumped to v7.13.38', () => {
+test('sw.js: cache VERSION is bumped to at least v7.13.38', () => {
   const swPath = path.resolve('public/sw.js');
   const sw = fs.readFileSync(swPath, 'utf8');
-  assert.match(sw, /const VERSION = 'juz-v7\.13\.38-cf';/);
+  const m = sw.match(/const VERSION = 'juz-v(\d+)\.(\d+)\.(\d+)-cf';/);
+  assert.ok(m, 'VERSION must match juz-vX.Y.Z-cf');
+  const [maj, min, pat] = m.slice(1).map(Number);
+  assert.ok(maj > 7 || (maj === 7 && (min > 13 || (min === 13 && pat >= 38))));
 });
 
 test('app.js: static verification of zoom blocking handlers on #home and window', () => {

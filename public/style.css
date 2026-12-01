@@ -182,14 +182,14 @@ a { color: var(--accent); }
 .juz-card.week { border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent-soft) 50%, var(--surface));
   box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 50%, transparent), var(--sh-2), inset 0 1px 0 var(--hi); }
 .juz-card .tag-w { position: absolute; top: 34px; right: 12px; font: 700 9.5px/1 Inter, sans-serif; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); }
-.juz-card.is-done { background: color-mix(in srgb, var(--gold-soft) 45%, var(--surface)); }
+.juz-card.is-done, .juz-card.was-done { background: color-mix(in srgb, var(--gold-soft) 45%, var(--surface)); }
 .juz-card.was-done .pt { color: var(--gold); }
 .seal { position: absolute; top: 9px; right: 9px; width: 30px; height: 30px; border-radius: 50%; color: #fff; display: grid; place-items: center;
   background: linear-gradient(160deg, color-mix(in srgb, var(--gold) 65%, white), var(--gold)); box-shadow: 0 3px 8px -2px rgb(var(--shc) / .45), inset 0 1px 0 rgb(255 255 255 / .35); }
 .seal svg { width: 17px; height: 17px; }
 .bar { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; box-shadow: var(--sh-in); }
 .bar span { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width .4s; }
-.is-done .bar span, .kahf .bar span { background: linear-gradient(90deg, var(--gold), color-mix(in srgb, var(--gold) 70%, white)); }
+.is-done .bar span, .was-done .bar span, .kahf .bar span { background: linear-gradient(90deg, var(--gold), color-mix(in srgb, var(--gold) 70%, white)); }
 
 .search { position: relative; display: block; margin-bottom: 12px; max-width: 520px; }
 .search svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--muted); width: 20px; height: 20px; }

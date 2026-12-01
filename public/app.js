@@ -546,10 +546,13 @@ function juzProgress(j) {
   const jm = juzMeta(j);
   const count = pageCount(jm.pg);
   if (isDone(j)) return { read: count, count, pct: 100, state: 'done' };
-  if (j !== currentJuz()) return { read: 0, count, pct: 0, state: 'new' };
+  const dw = doneWeek(j);
+  if (j !== currentJuz()) {
+    if (dw) return { read: count, count, pct: 100, state: 'was-done' };
+    return { read: 0, count, pct: 0, state: 'new' };
+  }
   const bj = val(S.bj);
   const e = val(S.pg[j]) || (bj && bj.j === j ? { w: weekKey(), c: bj.p } : null);
-  const dw = doneWeek(j);
   if (e && (!dw || e.w > dw)) {
     const read = clamp(e.c - jm.pg[0] + 1, 0, count);
     return { read, count, pct: Math.round((read / count) * 100), state: 'reading' };
@@ -740,13 +743,44 @@ function startSync() {
     if (CODE_RE.test(k) && k !== code) { useCode(k, `U lidhët me ${fmtCode(k)}`); joined = true; }
   }
   if (!joined) { touchDevice(); push(true); }
-  setInterval(() => { if (document.visibilityState === 'visible') pull(); }, POLL_MS);
+  pullMenaxhuesi(true);
+  setInterval(() => { if (document.visibilityState === 'visible') { pull(); pullMenaxhuesi(); } }, POLL_MS);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') { touchDevice(); pull(); if (route.name === 'home') renderHome(); }
+    if (document.visibilityState === 'visible') { touchDevice(); pull(); pullMenaxhuesi(); if (route.name === 'home') renderHome(); }
     else if (sync.dirty) push();
   });
-  addEventListener('online', () => { sync.backoffUntil = 0; push(true); });
+  addEventListener('online', () => { sync.backoffUntil = 0; push(true); pullMenaxhuesi(true); });
   addEventListener('offline', () => setStatus('offline'));
+}
+let lastMenaxhuesiPull = 0;
+async function pullMenaxhuesi(force = false) {
+  if (!navigator.onLine) return;
+  const now = Date.now();
+  if (!force && now - lastMenaxhuesiPull < 60000) return;
+  lastMenaxhuesiPull = now;
+  try {
+    const res = await fetch('/api/menaxhuesi', { cache: 'no-store' });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (!data || !data.ok || !data.done || typeof data.done !== 'object') return;
+    let changed = false;
+    const prevOff = histOff;
+    histOff = true;
+    try {
+      for (const [k, wk] of Object.entries(data.done)) {
+        const j = +k;
+        if (!(j >= 1 && j <= 30) || typeof wk !== 'string') continue;
+        const cur = doneWeek(j);
+        if (!cur || wk > cur) {
+          setKey('done', j, wk);
+          changed = true;
+        }
+      }
+    } finally {
+      histOff = prevOff;
+    }
+    if (changed) onRemoteChange();
+  } catch {}
 }
 const onRemoteChange = safe(() => {
   if (route.name === 'home') renderHome();
@@ -828,16 +862,20 @@ function renderWeek() {
   }
   const jm = juzMeta(j);
   const pr = juzProgress(j);
-  const left = pr.count - pr.read;
+  const doneNow = pr.state === 'done';
+  const wasDone = pr.state === 'was-done';
+  const readNow = wasDone ? 0 : pr.read;
+  const pctNow = wasDone ? 0 : pr.pct;
+  const left = pr.count - readNow;
   const days = daysLeftInWeek();
   const wn = activeWeekNo();
   const bj = val(S.bj);
   const resume = bj && bj.j === j;
-  const sub = pr.pct >= 100
+  const sub = doneNow
     ? `E përfundove${wn > 1 ? ` për ${wn} javë` : ''} — Elhamdulilah!`
-    : `${wn > 1 ? `Java e ${ordinal(wn)} · ` : ''}${pr.read} / ${pr.count} faqe · ~${Math.ceil(left / days)} në ditë deri të dielën`;
-  el.innerHTML = heroCard({ title: `Xhuzi ${j}`, ar: arNum(j), change: '<button class="w-change" data-open="pick">Ndrysho</button>', pct: pr.pct, sub,
-    go: pr.pct >= 100 ? 'Rilexo xhuzin' : resume ? 'Vazhdo leximin' : 'Fillo leximin', goSub: resume ? `${esc(surah(bj.s).sq)} ${bj.s}:${bj.a}` : '',
+    : `${wn > 1 ? `Java e ${ordinal(wn)} · ` : ''}${readNow} / ${pr.count} faqe · ~${Math.ceil(left / days)} në ditë deri të dielën`;
+  el.innerHTML = heroCard({ title: `Xhuzi ${j}`, ar: arNum(j), change: '<button class="w-change" data-open="pick">Ndrysho</button>', pct: pctNow, sub,
+    go: doneNow ? 'Rilexo xhuzin' : resume ? 'Vazhdo leximin' : 'Fillo leximin', goSub: resume ? `${esc(surah(bj.s).sq)} ${bj.s}:${bj.a}` : '',
     link: resume ? `#/j/${j}/${bj.s}:${bj.a}` : `#/j/${j}` });
 }
 
@@ -1019,15 +1057,16 @@ function renderJuzGrid() {
   $('#juzGrid').innerHTML = META.juz.map((j) => {
     const su = surah(j.s[0]);
     const pr = juzProgress(j.n);
+    const finished = pr.state === 'done' || pr.state === 'was-done';
     const label = pr.state === 'done' ? 'E përfunduar · <b>100%</b>'
       : pr.state === 'reading' ? `<b>${pr.read}</b> / ${pr.count} faqe · <b>${pr.pct}%</b>`
-      : pr.state === 'was-done' ? `✓ Lexuar · ${pr.count} faqe` : `${pr.count} faqe`;
-    const bar = pr.state === 'was-done' ? 0 : pr.pct;
+      : pr.state === 'was-done' ? `✓ E përfunduar · ${pr.count} faqe` : `${pr.count} faqe`;
+    const bar = finished ? 100 : pr.pct;
     return `<li><button class="juz-card card${j.n === wj ? ' week' : ''}${pr.state === 'done' ? ' is-done' : ''}${pr.state === 'was-done' ? ' was-done' : ''}" data-j="${j.n}" aria-label="Xhuzi ${j.n}, ${pr.read} nga ${pr.count} faqe">
       <span class="n">${j.n}</span>
       <span class="from">${esc(su.sq)} ${j.s[0]}:${j.s[1]}</span>
-      ${pr.state === 'done' ? '<span class="seal" aria-hidden="true"><svg><use href="#i-check"/></svg></span>' : `<span class="jar">${arNum(j.n)}</span>`}
-      ${j.n === wj && pr.state !== 'done' ? `<span class="tag-w">${wTag}</span>` : ''}
+      ${finished ? '<span class="seal" aria-hidden="true"><svg><use href="#i-check"/></svg></span>' : `<span class="jar">${arNum(j.n)}</span>`}
+      ${j.n === wj && !finished ? `<span class="tag-w">${wTag}</span>` : ''}
       <span class="pr"><span class="bar"><span style="${pbar(bar)}"></span></span><span class="pt">${label}</span></span>
     </button></li>`;
   }).join('');
@@ -1053,7 +1092,7 @@ function renderSurahList() {
 
 function renderPick() {
   const wj = activeJuz();
-  $('#pickGrid').innerHTML = META.juz.map((j) => `<button data-assign="${j.n}" aria-pressed="${j.n === wj}" class="${isDone(j.n) ? 'done' : ''}">${j.n}</button>`).join('');
+  $('#pickGrid').innerHTML = META.juz.map((j) => `<button data-assign="${j.n}" aria-pressed="${j.n === wj}" class="${isDone(j.n) || doneWeek(j.n) ? 'done' : ''}">${j.n}</button>`).join('');
 }
 function assignWeek(j) {
   // I njëjti xhuz: mbetet java kur u nis (që të numërohet "java e dytë", …).
