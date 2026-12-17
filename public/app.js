@@ -11,8 +11,8 @@ const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const CODE_RE = /^[A-Z2-9]{10}$/;
 const PUSH_DEBOUNCE = 900;
 const POLL_MS = 20000;
-const BACKOFF_MS = 60000;
-const OFF_BACKOFF_MS = 10 * 60000;
+const BACKOFF_MS = 15000;
+const OFF_BACKOFF_MS = 2 * 60000;
 const FETCH_TIMEOUT = 12000;
 const DEVICE_TOUCH_MS = 6 * 3600 * 1000;
 const KAHF = 18;
@@ -753,16 +753,19 @@ function startSync() {
   addEventListener('offline', () => setStatus('offline'));
 }
 let lastMenaxhuesiPull = 0;
+let lastMenaxhuesiFail = 0;
 async function pullMenaxhuesi(force = false) {
   if (!navigator.onLine) return;
   const now = Date.now();
-  if (!force && now - lastMenaxhuesiPull < 60000) return;
-  lastMenaxhuesiPull = now;
+  if (!force && (now - lastMenaxhuesiPull < 60000 || now - lastMenaxhuesiFail < 15000)) return;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT);
   try {
-    const res = await fetch('/api/menaxhuesi', { cache: 'no-store' });
-    if (!res.ok) return;
+    const res = await fetch('/api/menaxhuesi', { cache: 'no-store', signal: ctrl.signal });
+    if (!res.ok) { lastMenaxhuesiFail = Date.now(); return; }
     const data = await res.json();
-    if (!data || !data.ok || !data.done || typeof data.done !== 'object') return;
+    if (!data || !data.ok || !data.done || typeof data.done !== 'object') { lastMenaxhuesiFail = Date.now(); return; }
+    lastMenaxhuesiPull = Date.now();
     let changed = false;
     const prevOff = histOff;
     histOff = true;
@@ -780,7 +783,11 @@ async function pullMenaxhuesi(force = false) {
       histOff = prevOff;
     }
     if (changed) onRemoteChange();
-  } catch {}
+  } catch {
+    lastMenaxhuesiFail = Date.now();
+  } finally {
+    clearTimeout(timer);
+  }
 }
 const onRemoteChange = safe(() => {
   if (route.name === 'home') renderHome();
@@ -2907,6 +2914,25 @@ function registerSW() {
   });
 }
 
+async function fetchJsonRetry(url, attempts = 3, timeoutMs = 10000) {
+  let lastErr;
+  for (let i = 0; i < attempts; i++) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const r = await fetch(url, { signal: ctrl.signal });
+      if (!r.ok) throw new Error(`http_${r.status}`);
+      return await r.json();
+    } catch (e) {
+      lastErr = e;
+      if (i + 1 < attempts) await new Promise((res) => setTimeout(res, i === 0 ? 400 : 1200));
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  throw lastErr;
+}
+
 async function main() {
   addEventListener('unhandledrejection', (e) => console.warn('JUZ:', e.reason));
   bind();
@@ -2914,9 +2940,9 @@ async function main() {
   applySettings();
   if (settings.font === 'hamdullah') checkHamdullah();
   try {
-    [META, PAGES] = await Promise.all([fetch('/data/meta.json').then((r) => r.json()), fetch('/data/pages.json').then((r) => r.json())]);
+    [META, PAGES] = await Promise.all([fetchJsonRetry('/data/meta.json'), fetchJsonRetry('/data/pages.json')]);
   } catch {
-    document.body.innerHTML = '<p class="loading">JUZ nuk u ngarkua. Lidhu me internetin një herë që aplikacioni të ruhet për përdorim pa internet.</p>';
+    document.body.innerHTML = '<div class="loading"><p>JUZ nuk u ngarkua. Lidhu me internetin dhe provo përsëri.</p><p style="margin-top:12px"><button type="button" class="btn primary" onclick="location.reload()">Provo përsëri</button></p></div>';
     return;
   }
   autoTheme();

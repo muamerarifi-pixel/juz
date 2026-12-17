@@ -74,24 +74,32 @@ export function extractCompletedJuz(snap, name = TARGET_NAME) {
 }
 
 export async function GET() {
-  try {
-    const res = await fetch(SOURCE_URL, { headers: { accept: 'application/json' } });
-    if (!res.ok) {
-      return new Response(JSON.stringify({ ok: false, error: `upstream_${res.status}` }), {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 10000);
+    try {
+      const res = await fetch(SOURCE_URL, { headers: { accept: 'application/json' }, signal: ctrl.signal });
+      if (!res.ok) {
+        if (res.status >= 500 && attempt === 0) continue;
+        return new Response(JSON.stringify({ ok: false, error: `upstream_${res.status}` }), {
+          status: 502,
+          headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+        });
+      }
+      const snap = await res.json();
+      const done = extractCompletedJuz(snap, TARGET_NAME);
+      return new Response(JSON.stringify({ ok: true, name: TARGET_NAME, done, count: Object.keys(done).length }), {
+        status: 200,
+        headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+      });
+    } catch (e) {
+      if (attempt === 0) continue;
+      return new Response(JSON.stringify({ ok: false, error: 'fetch_failed' }), {
         status: 502,
         headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
       });
+    } finally {
+      clearTimeout(timer);
     }
-    const snap = await res.json();
-    const done = extractCompletedJuz(snap, TARGET_NAME);
-    return new Response(JSON.stringify({ ok: true, name: TARGET_NAME, done, count: Object.keys(done).length }), {
-      status: 200,
-      headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
-    });
-  } catch (e) {
-    return new Response(JSON.stringify({ ok: false, error: 'fetch_failed' }), {
-      status: 502,
-      headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
-    });
   }
 }

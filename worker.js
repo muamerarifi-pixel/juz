@@ -37,7 +37,8 @@ export default {
     if (url.pathname.endsWith('/index.html')) {
       const dir = new URL(url.pathname.slice(0, -'index.html'.length) + url.search, url);
       const res = await env.ASSETS.fetch(new Request(dir, request));
-      return new Response(res.body, res);
+      const body = res.status === 204 || res.status === 304 ? null : res.body;
+      return new Response(body, res);
     }
     let key = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, '') : url.pathname;
     if (!ROUTES[key] && key.endsWith('.js')) key = key.slice(0, -3);

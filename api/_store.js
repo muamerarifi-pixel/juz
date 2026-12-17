@@ -17,18 +17,34 @@ export async function redis(cmd) {
     e.status = 503;
     throw e;
   }
-  const r = await fetch(url, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(cmd),
-  });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok || j.error) {
-    const e = new Error(j.error || `redis_${r.status}`);
-    e.status = 502;
-    throw e;
+  let lastErr;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 8000);
+    try {
+      const r = await fetch(url, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(cmd),
+        signal: ctrl.signal,
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || j.error) {
+        const e = new Error(j.error || `redis_${r.status}`);
+        e.status = 502;
+        if (r.status >= 500 && attempt === 0) { lastErr = e; continue; }
+        throw e;
+      }
+      return j.result;
+    } catch (err) {
+      if (err && err.status === 502 && !String(err.message || '').startsWith('redis_5')) throw err;
+      lastErr = err && err.status ? err : Object.assign(new Error('redis_network'), { status: 502 });
+      if (attempt === 1) throw lastErr;
+    } finally {
+      clearTimeout(timer);
+    }
   }
-  return j.result;
+  throw lastErr;
 }
 
 export function etagOf(d) {
