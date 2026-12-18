@@ -9,6 +9,45 @@ export const CODE_RE = /^[A-Z2-9]{10}$/;
 const TTL_SECONDS = 400 * 24 * 3600; // kodet e paprekura për >400 ditë fshihen vetë
 const MAX_BODY = 512 * 1024;
 
+// Çiftet historike (xhuz -> javë ISO) që dikur u shtuan automatikisht nga /api/menaxhuesi.
+// Pastrohen një herë në server me varre LWW ([ts, null]) për çdo kod tjetër përveç KEEP_MENAXHUESI_CODES.
+const MENAXHUESI_SEED = {
+  3: ['2026-W41'],
+  7: ['2026-W45', '2026-W49'],
+  11: ['2026-W42'],
+  16: ['2026-W46'],
+  22: ['2026-W43'],
+  27: ['2026-W47'],
+  28: ['2026-W40'],
+  29: ['2026-W48'],
+  30: ['2026-W44'],
+};
+
+export function stripMenaxhuesiSeed(doc, code, now = Date.now()) {
+  const keepRaw = String(process.env.KEEP_MENAXHUESI_CODES || '').trim();
+  if (!keepRaw || !doc || !doc.done || typeof doc.done !== 'object') return { doc, changed: false };
+  const keep = new Set(keepRaw.split(',').map((s) => s.trim()).filter(Boolean));
+  if (!keep.size || keep.has(code)) return { doc, changed: false };
+
+  const matched = [];
+  for (const [j, weeks] of Object.entries(MENAXHUESI_SEED)) {
+    const e = doc.done[j];
+    if (Array.isArray(e) && typeof e[1] === 'string' && weeks.includes(e[1])) matched.push(j);
+  }
+  if (matched.length < 3) return { doc, changed: false };
+
+  const e15 = doc.done['15'];
+  const hasPg15 = Array.isArray(doc.pg?.['15']) && doc.pg['15'][1] != null;
+  if (Array.isArray(e15) && e15[1] === '2026-W51' && !hasPg15) matched.push('15');
+
+  const nextDone = { ...doc.done };
+  for (const j of matched) {
+    const prev = nextDone[j];
+    nextDone[j] = [Math.max(now, (Array.isArray(prev) ? prev[0] : 0) + 1), null];
+  }
+  return { doc: { ...doc, done: nextDone }, changed: true };
+}
+
 export async function redis(cmd) {
   const url = process.env.KV_REST_API_URL;
   const token = process.env.KV_REST_API_TOKEN;
@@ -99,9 +138,17 @@ export function makeHandler(channel) {
         const etag = (req.query?.etag ?? url.searchParams.get('etag') ?? '').toString();
         const stored = parseStored(await redis(['GET', key])); // 1 komandë
         const cur = stored || { etag: etagOf({}), d: {} };
+        const cleanDoc = sanitize(cur.d, schema);
+        const { doc: finalDoc, changed } = channel === 'sync' ? stripMenaxhuesiSeed(cleanDoc, code) : { doc: cleanDoc, changed: false };
+        if (changed) {
+          const nextEtag = etagOf(finalDoc);
+          const value = { etag: nextEtag, d: finalDoc };
+          await redis(['SET', key, JSON.stringify(value), 'EX', String(TTL_SECONDS)]);
+          return send(res, 200, value);
+        }
         if (etag && etag === cur.etag) return send(res, 304);
         // të dhënat nga versione më të vjetra pastrohen para se të dërgohen
-        return send(res, 200, { etag: cur.etag, d: sanitize(cur.d, schema) });
+        return send(res, 200, { etag: cur.etag, d: finalDoc });
       }
 
       if (req.method === 'POST') {
@@ -115,8 +162,9 @@ export function makeHandler(channel) {
         const incoming = sanitize(body && body.d, schema);
         const stored = parseStored(await redis(['GET', key])); // komanda 1
         const merged = mergeDoc(stored ? sanitize(stored.d, schema) : {}, incoming, schema);
-        const etag = etagOf(merged);
-        const value = { etag, d: merged };
+        const { doc: finalDoc } = channel === 'sync' ? stripMenaxhuesiSeed(merged, code) : { doc: merged };
+        const etag = etagOf(finalDoc);
+        const value = { etag, d: finalDoc };
         await redis(['SET', key, JSON.stringify(value), 'EX', String(TTL_SECONDS)]); // komanda 2
         return send(res, 200, value);
       }
