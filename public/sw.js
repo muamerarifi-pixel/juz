@@ -1,6 +1,6 @@
 // Service worker i JUZ — punon plotësisht pa internet pa bllokuar hapjen e faqes.
-// RRITE VERSIONIN me çdo publikim të ri (p.sh. juz-v7.13.40-cf), që pajisjet të marrin skedarët e rinj.
-const VERSION = 'juz-v7.13.40-cf';
+// RRITE VERSIONIN me çdo publikim të ri (p.sh. juz-v7.13.41-cf), që pajisjet të marrin skedarët e rinj.
+const VERSION = 'juz-v7.13.41-cf';
 const FONT_CACHE = 'juz-font-1'; // mbetet mes versioneve
 const QCF_CACHE = 'juz-qcf-1';   // fontet dhe kodet e texhvidit (QCF V4), mbeten mes versioneve
 const AUDIO_CACHE = 'juz-audio-1'; // audioja e fjalëve dhe ajeteve (ruhet pas dëgjimit të parë)

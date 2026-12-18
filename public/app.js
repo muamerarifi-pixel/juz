@@ -743,51 +743,13 @@ function startSync() {
     if (CODE_RE.test(k) && k !== code) { useCode(k, `U lidhët me ${fmtCode(k)}`); joined = true; }
   }
   if (!joined) { touchDevice(); push(true); }
-  pullMenaxhuesi(true);
-  setInterval(() => { if (document.visibilityState === 'visible') { pull(); pullMenaxhuesi(); } }, POLL_MS);
+  setInterval(() => { if (document.visibilityState === 'visible') pull(); }, POLL_MS);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') { touchDevice(); pull(); pullMenaxhuesi(); if (route.name === 'home') renderHome(); }
+    if (document.visibilityState === 'visible') { touchDevice(); pull(); if (route.name === 'home') renderHome(); }
     else if (sync.dirty) push();
   });
-  addEventListener('online', () => { sync.backoffUntil = 0; push(true); pullMenaxhuesi(true); });
+  addEventListener('online', () => { sync.backoffUntil = 0; push(true); });
   addEventListener('offline', () => setStatus('offline'));
-}
-let lastMenaxhuesiPull = 0;
-let lastMenaxhuesiFail = 0;
-async function pullMenaxhuesi(force = false) {
-  if (!navigator.onLine) return;
-  const now = Date.now();
-  if (!force && (now - lastMenaxhuesiPull < 60000 || now - lastMenaxhuesiFail < 15000)) return;
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT);
-  try {
-    const res = await fetch('/api/menaxhuesi', { cache: 'no-store', signal: ctrl.signal });
-    if (!res.ok) { lastMenaxhuesiFail = Date.now(); return; }
-    const data = await res.json();
-    if (!data || !data.ok || !data.done || typeof data.done !== 'object') { lastMenaxhuesiFail = Date.now(); return; }
-    lastMenaxhuesiPull = Date.now();
-    let changed = false;
-    const prevOff = histOff;
-    histOff = true;
-    try {
-      for (const [k, wk] of Object.entries(data.done)) {
-        const j = +k;
-        if (!(j >= 1 && j <= 30) || typeof wk !== 'string') continue;
-        const cur = doneWeek(j);
-        if (!cur || wk > cur) {
-          setKey('done', j, wk);
-          changed = true;
-        }
-      }
-    } finally {
-      histOff = prevOff;
-    }
-    if (changed) onRemoteChange();
-  } catch {
-    lastMenaxhuesiFail = Date.now();
-  } finally {
-    clearTimeout(timer);
-  }
 }
 const onRemoteChange = safe(() => {
   if (route.name === 'home') renderHome();
