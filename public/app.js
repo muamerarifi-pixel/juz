@@ -330,6 +330,7 @@ function applySettings() {
   const root = document.documentElement;
   { const d = $('#fszDown'), u = $('#fszUp'); if (d) d.disabled = settings.size <= 22 && settings.trSize <= 14; if (u) u.disabled = settings.size >= 50 && settings.trSize >= 26; }
   const f = arFont();
+  root.dataset.arFont = f;
   root.dataset.bg = settings.bg;
   root.dataset.theme = settings.theme;
   window.JUZPaper?.apply(settings.paper, settings.bg === 'night');

@@ -1,6 +1,6 @@
 // Service worker i JUZ — punon plotësisht pa internet pa bllokuar hapjen e faqes.
 // RRITE VERSIONIN me çdo publikim të ri (p.sh. juz-v7.13.41-cf), që pajisjet të marrin skedarët e rinj.
-const VERSION = 'juz-v7.13.41-cf';
+const VERSION = 'juz-v7.13.42-cf';
 const FONT_CACHE = 'juz-font-1'; // mbetet mes versioneve
 const QCF_CACHE = 'juz-qcf-1';   // fontet dhe kodet e texhvidit (QCF V4), mbeten mes versioneve
 const AUDIO_CACHE = 'juz-audio-1'; // audioja e fjalëve dhe ajeteve (ruhet pas dëgjimit të parë)
@@ -37,10 +37,10 @@ const BG_PRECACHE = [
   '/fonts/harmattan-arabic-700-normal.woff2',
   '/fonts/noto-sans-arabic-arabic-wght-normal.woff2',
   '/fonts/noto-kufi-arabic-arabic-wght-normal.woff2',
-  '/fonts/scheherazade-new-arabic-400-normal.woff2',
-  '/fonts/scheherazade-new-arabic-500-normal.woff2',
-  '/fonts/scheherazade-new-arabic-600-normal.woff2',
-  '/fonts/scheherazade-new-arabic-700-normal.woff2',
+  '/fonts/scheherazade-new-v450-400.woff2',
+  '/fonts/scheherazade-new-v450-500.woff2',
+  '/fonts/scheherazade-new-v450-600.woff2',
+  '/fonts/scheherazade-new-v450-700.woff2',
   '/textures/grain-day.webp',
   '/textures/grain-night.webp',
   ...JUZ,

@@ -7,7 +7,7 @@ import { stripMenaxhuesiSeed } from '../api/_store.js';
 
 test('juz sw.js splits precache into small CORE_PRECACHE + batched BG_PRECACHE and guards HTML cache', () => {
   const sw = fs.readFileSync(path.resolve('public/sw.js'), 'utf8');
-  assert.match(sw, /const VERSION = 'juz-v7\.13\.41-cf';/);
+  assert.match(sw, /const VERSION = 'juz-v7\.13\.42-cf';/);
   assert.match(sw, /const CORE_PRECACHE = \[/);
   assert.match(sw, /const BG_PRECACHE = \[/);
   assert.match(sw, /async function warmBackground\(cache\)/);
